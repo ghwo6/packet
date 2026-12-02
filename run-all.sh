@@ -1,9 +1,10 @@
 #!/bin/bash
 # 실습 A + B를 연속 실행하고 결과 비교 리포트(out/report.md) 생성
-# 사용법: bash run-all.sh [URL]   (기본: https://www.wikipedia.org/)
+# 사용법: bash run-all.sh [URL]   (기본: https://ghwo6.github.io/B01-01/)
 cd "$(dirname "$0")"
-URL="${1:-https://www.wikipedia.org/}"
+URL="${1:-https://ghwo6.github.io/B01-01/}"
 QUIET='^#|^ ?=>|Container|Network|Built|Building|build|^$'
+mkdir -p out   # out/은 .gitignore 대상이라 새로 clone하면 없음. tee보다 먼저 만들어야 함
 
 echo "########## 실습 A (mitmproxy) ##########"
 bash run-lab-a.sh "$URL" 2>&1 | tee out/lab-a.log | grep -Ev "$QUIET"
@@ -12,7 +13,6 @@ echo "########## 실습 B (SSLKEYLOGFILE) ##########"
 bash run-lab-b.sh "$URL" 2>&1 | tee out/lab-b.log | grep -Ev "$QUIET"
 
 # ---- 비교 리포트 ----
-sha() { sha256sum "$1" | cut -c1-16; }
 R=out/report.md
 {
   echo "# 실습 결과 리포트"
@@ -32,17 +32,20 @@ R=out/report.md
   echo
   echo "## JS 파일 교차 검증 (SHA-256 앞 16자리)"
   echo
-  echo "두 방식이 같은 원본 JS를 얻었는지 비교합니다."
+  echo "실습 A가 저장한 JS마다, 실습 B가 복원한 파일 중 **내용(SHA-256)이 같은 파일**을 찾습니다."
   echo
-  echo "| 파일 | 실습 A | 실습 B | 일치 |"
+  echo "| URL (실습 A) | SHA-256 | 실습 B에서 같은 내용의 파일 | 일치 |"
   echo "|---|---|---|---|"
-  for a in out/lab-a/js/*; do
+  # 실습 B 객체 해시 목록 (전체 해시 <공백> 파일명)
+  bhashes=$(cd out/lab-b/objects 2>/dev/null && sha256sum -- * 2>/dev/null | sed 's/ \*/  /')
+  while IFS=$'\t' read -r name url; do
+    a="out/lab-a/js/$name"
     [ -f "$a" ] || continue
-    base=$(basename "$a" | sed 's/.*_//')          # URL을 평탄화한 이름 -> 마지막 파일명
-    b=$(ls out/lab-b/objects/ 2>/dev/null | grep -F "${base%%\?*}" | head -1)
-    ha=$(sha "$a"); hb=$([ -n "$b" ] && sha "out/lab-b/objects/$b" || echo "-")
-    echo "| $base | $ha | $hb | $([ "$ha" = "$hb" ] && echo O || echo X) |"
-  done
+    ha=$(sha256sum "$a" | cut -d' ' -f1)
+    b=$(echo "$bhashes" | awk -v h="$ha" '$1==h {sub(/^[^ ]+  /,""); print; exit}')
+    path=$(echo "$url" | sed -E 's#^https?://##')
+    echo "| \`$path\` | ${ha:0:16} | $([ -n "$b" ] && echo "\`$b\`" || echo '-') | $([ -n "$b" ] && echo O || echo X) |"
+  done < out/lab-a/js-index.tsv
   echo
   echo "## 산출물 위치"
   echo

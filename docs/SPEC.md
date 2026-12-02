@@ -83,7 +83,7 @@ ID는 수락 기준(9장)과 연결된다.
 |---|---|
 | FR-C1 | 대상 URL을 실행 인자로 바꿀 수 있어야 한다 (기본 `https://www.wikipedia.org/`) |
 | FR-C2 | `run-all.sh`는 A와 B를 연속 실행하고 `out/report.md` 비교 리포트를 만들어야 한다 |
-| FR-C3 | 리포트는 두 방식에서 얻은 JS의 SHA-256을 비교해서 일치 여부를 보여야 한다 |
+| FR-C3 | 리포트는 A가 저장한 JS마다 B의 복원 파일 중 SHA-256이 같은 파일을 찾아 일치 여부를 보여야 한다 (파일명이 아니라 내용 기준) |
 | FR-C4 | 각 실행은 이전 결과를 지우고 새로 만들어야 한다 (재현성) |
 | FR-C5 | 실행이 끝나면 실습 컨테이너가 남지 않아야 한다 |
 
@@ -184,6 +184,7 @@ ID는 수락 기준(9장)과 연결된다.
 | `out/certs/` | PEM, P12 | mitmproxy CA. **개인키 포함, 비밀** |
 | `out/lab-a/requests.log` | `상태 타입 크기 URL` 한 줄씩 | 1번이 본 응답 전체 |
 | `out/lab-a/js/` | 원본 JS | 파일명은 URL의 특수문자를 `_`로 바꾼 것 |
+| `out/lab-a/js-index.tsv` | `파일명<TAB>URL` 한 줄씩 | 저장한 JS의 원래 URL. 리포트가 사용 |
 | `out/lab-a/page-untrusted.html` | HTML | Chrome 인증서 오류 페이지 |
 | `out/lab-a/page-trusted.html` | HTML | 주입 태그가 포함된 실제 페이지 DOM |
 | `out/lab-a/issuer.txt` | `issuer=...` | 2번이 본 발급자 (mitmproxy) |
@@ -215,6 +216,13 @@ ID는 수락 기준(9장)과 연결된다.
 | FR-C3 | JS 해시 일치 | 통과 | `index-90ec2e9bbd.js` da7d8eb7d0e13e41, `gt-ie9-507b16b6be.js` b6095c067391ecb2 (A, B 동일) |
 | FR-C5 | 컨테이너 정리 | 통과 | 실행 후 `docker ps -a`에 packet 컨테이너 없음 |
 
+### 재검증 (2026-12-03, 내용 해시 매칭 적용 후)
+
+| 대상 | A 요청 / B 요청 | JS (A / B) | JS 일치 | 주입 | 발급자 A / B |
+|---|---|---|---|---|---|
+| `https://ghwo6.github.io/B01-01/` (기본값) | 38 / 29 | 4 / 4 | 4/4 O | 성공 | mitmproxy / Let's Encrypt YR1 |
+| `https://www.wikipedia.org/` (회귀) | 16 / 16 | 2 / 2 | 2/2 O | 성공 | mitmproxy / Let's Encrypt YE2 |
+
 ---
 
 ## 10. 제약과 알려진 이슈
@@ -226,7 +234,9 @@ ID는 수락 기준(9장)과 연결된다.
 | NSS DB 생성 | A-1에서 Chromium이 DB를 먼저 만들면 `certutil -N`이 비밀번호 대기로 무한 루프 | DB가 있으면 `-N` 생략 |
 | TTY | `docker compose run`에 TTY가 붙으면 certutil 등이 입력 대기 | 모든 `run`에 `-T` |
 | 캡처 타이밍 | 2번이 tcpdump 시작 전에 접속하면 첫 연결이 빠질 수 있음 | client 시작 시 `sleep 2` |
-| 리포트 파일 매칭 | A의 JS 파일명에서 마지막 `_` 뒤만 써서 B와 매칭 | 파일명에 `_`가 있으면 매칭 실패(X) 가능 |
+| 리포트 파일 매칭 (해결, 2026-12-03) | 예전에는 파일명 끝부분으로 매칭해서 `?token=` 같은 쿼리가 있는 URL이 잘못 매칭됨 (실제로는 같은 파일인데 X) | 내용 해시로 매칭하도록 변경 |
+| 실행 셸 | Windows PowerShell에서 `bash`는 WSL bash를 실행 → WSL에 Docker 연동이 없으면 실패 | Git Bash로 실행 (USAGE 5장) |
+| 요청 수 차이 | A와 B의 요청 수가 다를 수 있음 (예: 38 vs 29) | 정상. 브라우저 백그라운드 요청과 캐시 차이. JS 일치로 판정 |
 | HTTP/3 | QUIC은 프록시와 캡처 필터를 우회 | `--disable-quic` |
 | 피닝, HSTS preload | 일부 앱이나 도메인은 실습 A가 실패할 수 있음 | 범위 밖 |
 
@@ -248,4 +258,3 @@ ID는 수락 기준(9장)과 연결된다.
 | 중 | 인증서 피닝 데모: 피닝한 클라이언트가 실습 A에서 실패하는 것을 보이기 |
 | 하 | ECH(Encrypted Client Hello) 지원 사이트로 SNI 숨김 비교 |
 | 하 | DoH를 켜서 B-2의 DNS 노출 비교 |
-| 하 | 리포트 파일 매칭을 URL 경로 기준으로 개선 |

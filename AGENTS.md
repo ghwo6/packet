@@ -62,12 +62,17 @@ docs/                SPEC, USAGE, 실습별 설명
 | 콘솔 `[B-2]` | 복호화된 HTTP 요청 수 0 |
 | `docker ps -a` | packet 컨테이너 없음 |
 
-기준값(2026-12-01, wikipedia): 요청 A 16 / B 16, JS 2개, 해시 일치.
+기준값 (2026-12-03):
+- 기본 URL `https://ghwo6.github.io/B01-01/`: 요청 A 38 / B 29, JS 4개, 4/4 일치
+- `https://www.wikipedia.org/`: 요청 A 16 / B 16, JS 2개, 2/2 일치
+
+요청 수는 실행마다 조금씩 달라질 수 있어요(브라우저 백그라운드 요청). 판정은 JS 일치로 합니다.
 
 ## 함정 요약
 
 | 증상 | 원인 |
 |---|---|
+| `docker' could not be found in this WSL 2 distro` | PowerShell의 `bash`는 WSL bash(`C:\WINDOWS\system32\bash.exe`). Git Bash(`C:\Program Files\Git\bin\bash.exe`)로 실행 |
 | mitm-client가 몇 분째 안 끝남 | certutil 대기. `docker exec <컨테이너> ps`로 확인 |
 | `page-untrusted.html`이 140KB | 정상. Chrome 인증서 오류 페이지입니다. 판정은 `mitm-injected` 유무로 합니다 |
 | 요청 목록에 google 도메인 | 정상. Chromium 백그라운드 통신이며 의도적으로 남겨 둔 것입니다 |

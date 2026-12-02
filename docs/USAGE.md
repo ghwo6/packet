@@ -100,12 +100,14 @@ docker compose --profile b run --rm -T --entrypoint tshark keylog-analyze \
 | 증상 | 원인 | 해결 |
 |---|---|---|
 | `Cannot connect to the Docker daemon` | Docker Desktop이 꺼져 있음 | Docker Desktop 실행 |
+| `The command 'docker' could not be found in this WSL 2 distro` | PowerShell에서 `bash`를 치면 Git Bash가 아니라 **WSL(Ubuntu)의 bash**가 실행됨 | Git Bash 창에서 실행하거나, PowerShell에서 `& "C:\Program Files\Git\bin\bash.exe" run-all.sh` |
+| `tee: out/lab-a.log: No such file or directory` | 새로 clone해서 `out/`이 없음 (구버전 run-all.sh) | 최신 run-all.sh는 `out/`을 먼저 만듦 |
 | 첫 실행이 매우 오래 걸림 | 이미지 다운로드와 빌드 | 정상. 두 번째부터 빠름 |
 | A-2에서 멈춤 | `certutil`이 비밀번호 입력 대기 | 최신 `client/run-mitm.sh`인지 확인 (DB가 있으면 `-N` 생략). 멈춘 컨테이너는 `docker compose --profile a down` |
 | `mitm CA 인증서가 안 보임` | mitm-gw가 30초 안에 CA를 못 만듦 | `docker compose --profile a logs mitm-gw` 확인 |
 | `$'\r': command not found` | 스크립트가 CRLF로 저장됨 | 이미지 안 스크립트는 빌드 시 자동 변환. 호스트 스크립트는 `sed -i 's/\r$//' *.sh` |
 | B-3 요청 0건 | 키 파일이 비었거나 캡처가 늦게 시작 | `out/lab-b/sslkeys.log` 줄 수 확인 후 재실행 |
-| 리포트 JS 일치가 `X` | 사이트가 요청마다 다른 JS를 주거나, 파일명 매칭 한계 | `out/lab-a/js`와 `out/lab-b/objects`를 직접 비교 |
+| 리포트 JS 일치가 `X` | 사이트가 요청마다 다른 JS를 줌 (예: 매번 바뀌는 토큰, 광고 스크립트). 매칭은 내용 해시 기준 | `out/lab-a/js`와 `out/lab-b/objects`를 직접 비교 |
 | 컨테이너가 남아 있음 | 중간에 강제 종료 | `docker compose --profile a --profile b down` |
 
 ## 6. 정리 (삭제)
