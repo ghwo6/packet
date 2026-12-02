@@ -13,4 +13,8 @@ echo "- 가로챈 요청 수: $(wc -l < out/lab-a/requests.log)"
 head -15 out/lab-a/requests.log | sed 's/^/    /'
 echo "- 저장된 JS 파일 (out/lab-a/js):"
 ls -S out/lab-a/js | head -10 | while read -r f; do echo "    $f ($(wc -c < "out/lab-a/js/$f") bytes)"; done
+echo
+echo "=== [A-6] JS 포매팅 (out/lab-a/js-pretty, 원본 js/는 그대로) ==="
+# MSYS_NO_PATHCONV: Git Bash가 /out/... 인자를 C:/Program Files/Git/out/... 로 바꾸는 것을 막음
+MSYS_NO_PATHCONV=1 docker compose --profile a run --rm -T --build js-fmt /out/lab-a/js /out/lab-a/js-pretty
 docker compose --profile a down

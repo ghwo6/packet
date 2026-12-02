@@ -49,6 +49,7 @@ bash run-lab-b.sh [URL]                 # 실습 B만
 | `[B-1b]` | 2번 | 발급자가 실제 CA (예: Let's Encrypt) |
 | `[B-2]` | 1번 | 키 없이: 도메인만 보이고 요청 0건 |
 | `[B-3]` | 1번 | 키 넣고: 요청 목록과 JS 파일 |
+| `[A-6]`, `[B-4]` | 1번 | JS 포매팅. `실패 0`이면 정상. 파싱에 실패한 파일은 원본이 그대로 복사됨 |
 
 ### 3.2 비교 리포트 `out/report.md`
 - **요약 표**: A와 B의 요청 수, JS 수, 수정 가능 여부, 인증서 발급자
@@ -58,7 +59,8 @@ bash run-lab-b.sh [URL]                 # 실습 B만
 | 파일 | 보는 법 |
 |---|---|
 | `out/lab-a/requests.log` | 텍스트 편집기 |
-| `out/lab-a/js/*.js` | 편집기. 1번이 가로챈 JS 원문 |
+| `out/lab-a/js-pretty/`, `out/lab-b/js-pretty/` | **편집기. 읽을 때는 이쪽.** Prettier로 줄바꿈과 들여쓰기를 한 사본 |
+| `out/lab-a/js/` | 1번이 가로챈 JS 원문 (압축된 그대로. 해시 비교용) |
 | `out/lab-a/page-trusted.html` | 편집기에서 `mitm-injected` 검색 |
 | `out/lab-b/capture.pcap` | Wireshark (아래 4.2) |
 
@@ -108,6 +110,7 @@ docker compose --profile b run --rm -T --entrypoint tshark keylog-analyze \
 | `$'\r': command not found` | 스크립트가 CRLF로 저장됨 | 이미지 안 스크립트는 빌드 시 자동 변환. 호스트 스크립트는 `sed -i 's/\r$//' *.sh` |
 | B-3 요청 0건 | 키 파일이 비었거나 캡처가 늦게 시작 | `out/lab-b/sslkeys.log` 줄 수 확인 후 재실행 |
 | 리포트 JS 일치가 `X` | 사이트가 요청마다 다른 JS를 줌 (예: 매번 바뀌는 토큰, 광고 스크립트). 매칭은 내용 해시 기준 | `out/lab-a/js`와 `out/lab-b/objects`를 직접 비교 |
+| `포매팅: C:/Program Files/Git/out/... 없음` | Git Bash가 `/out/...` 인자를 Windows 경로로 바꿈 | 최신 run-lab 스크립트는 `MSYS_NO_PATHCONV=1`로 막음 |
 | 컨테이너가 남아 있음 | 중간에 강제 종료 | `docker compose --profile a --profile b down` |
 
 ## 6. 정리 (삭제)

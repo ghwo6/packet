@@ -86,6 +86,7 @@ ID는 수락 기준(9장)과 연결된다.
 | FR-C3 | 리포트는 A가 저장한 JS마다 B의 복원 파일 중 SHA-256이 같은 파일을 찾아 일치 여부를 보여야 한다 (파일명이 아니라 내용 기준) |
 | FR-C4 | 각 실행은 이전 결과를 지우고 새로 만들어야 한다 (재현성) |
 | FR-C5 | 실행이 끝나면 실습 컨테이너가 남지 않아야 한다 |
+| FR-C6 | 수집한 JS를 사람이 읽기 좋게 포매팅한 사본을 `js-pretty/`에 만들어야 한다. 원본은 바꾸지 않는다 (FR-C3이 원본 바이트를 비교하므로) |
 
 ---
 
@@ -97,7 +98,7 @@ ID는 수락 기준(9장)과 연결된다.
 | NFR-2 | 전체 실행 시간: 이미지가 준비된 상태에서 3분 이내 | 약 1~2분 |
 | NFR-3 | 상호작용 없이 끝까지 실행 (프롬프트 대기 금지) | `-T`, `< /dev/null`, NSS DB 처리로 보장 |
 | NFR-4 | 실습 트래픽은 호스트 PC의 신뢰 저장소나 브라우저에 영향이 없어야 함 | CA는 컨테이너 안 NSS DB에만 등록 |
-| NFR-5 | 외부 이미지 버전 고정 | `mitmproxy/mitmproxy:11.0.2`, `alpine:3.20` |
+| NFR-5 | 외부 이미지 버전 고정 | `mitmproxy/mitmproxy:11.0.2`, `alpine:3.20`, `node:22.11.0-alpine` + `prettier@3.3.3` |
 | NFR-6 | 디스크: 브라우저 이미지 약 900MB | 측정값 924MB |
 
 ---
@@ -152,7 +153,16 @@ ID는 수락 기준(9장)과 연결된다.
 | `client/run-keylog.sh` | 2번의 B 시나리오 (B-1, B-1b) | `SSLKEYLOGFILE` | `page.html`, `sslkeys.log`, `issuer.txt` |
 | `gw/Dockerfile` | Alpine 3.20 + tcpdump, tshark, file | - | - |
 | `gw/analyze.sh` | 1번의 B 분석 (B-2 → B-3) | `capture.pcap`, `sslkeys.log` | 콘솔, `objects/` |
-| `mitm/capture.py` | mitmproxy 애드온: 기록, JS 저장, HTML에 표식 주입 | HTTP 흐름 | `requests.log`, `js/` |
+| `mitm/capture.py` | mitmproxy 애드온: 기록, JS 저장, HTML에 표식 주입 | HTTP 흐름 | `requests.log`, `js/`, `js-index.tsv` |
+| `fmt/Dockerfile` | Node 22 + Prettier 3.3.3. 서비스 `js-fmt` (profile a, b 공통, `network_mode: none`) | - | - |
+| `fmt/format.sh <원본> <출력>` | 이름에 `.js`가 있는 파일만 Prettier로 포매팅. 쿼리 꼬리 제거, 파싱 실패 시 원본 복사 | `js/` 또는 `objects/` | `js-pretty/` |
+
+### 7.0 포매터 선택 근거 (wikipedia `index-90ec2e9bbd.js` 기준)
+| 포매터 | 결과 줄 수 | 가장 긴 줄 | 판단 |
+|---|---|---|---|
+| mitmproxy 내장 `beautify` | 적음 | 김 | 들여쓰기만 함 |
+| jsbeautifier 1.15.1 | 924 | 504자 | 쉼표 연결식(`a, b, c`)을 한 줄로 남김 |
+| **Prettier 3.3.3** | 1516 | 89자 | 쉼표 연결식까지 줄 단위로 분리 → 채택 |
 
 ### 7.1 실습 A 단계 계약
 | 단계 | 동작 | 성공 판정 |
@@ -162,6 +172,7 @@ ID는 수락 기준(9장)과 연결된다.
 | A-3 | 재접속 | DOM에 `<div id="mitm-injected">` 존재 |
 | A-4 | 1번 관점 요약 (호스트에서) | `requests.log` 1줄 이상, `js/`에 파일 존재 |
 | A-5 | `openssl s_client -proxy`로 발급자 확인 | issuer에 `mitmproxy` 포함 |
+| A-6 | `js-fmt`로 `js/` → `js-pretty/` (호스트에서) | `포매팅 완료: 성공 N, 실패 0` |
 
 ### 7.2 실습 B 단계 계약
 | 단계 | 동작 | 성공 판정 |
@@ -170,6 +181,7 @@ ID는 수락 기준(9장)과 연결된다.
 | B-1b | 프록시 없이 발급자 확인 | issuer가 실제 CA |
 | B-2 | 키 없이 tshark 분석 | SNI 목록 출력, HTTP 요청 0건 |
 | B-3 | 키 넣고 분석 + `--export-objects http` | HTTP 요청 1건 이상, JS 추출 |
+| B-4 | `js-fmt`로 `objects/` → `js-pretty/` | `포매팅 완료: 성공 N, 실패 0` |
 
 ---
 
@@ -185,6 +197,7 @@ ID는 수락 기준(9장)과 연결된다.
 | `out/lab-a/requests.log` | `상태 타입 크기 URL` 한 줄씩 | 1번이 본 응답 전체 |
 | `out/lab-a/js/` | 원본 JS | 파일명은 URL의 특수문자를 `_`로 바꾼 것 |
 | `out/lab-a/js-index.tsv` | `파일명<TAB>URL` 한 줄씩 | 저장한 JS의 원래 URL. 리포트가 사용 |
+| `out/lab-a/js-pretty/`, `out/lab-b/js-pretty/` | 포매팅된 JS | 읽기용 사본. 해시 비교에는 쓰지 않음 |
 | `out/lab-a/page-untrusted.html` | HTML | Chrome 인증서 오류 페이지 |
 | `out/lab-a/page-trusted.html` | HTML | 주입 태그가 포함된 실제 페이지 DOM |
 | `out/lab-a/issuer.txt` | `issuer=...` | 2번이 본 발급자 (mitmproxy) |
@@ -223,6 +236,8 @@ ID는 수락 기준(9장)과 연결된다.
 | `https://ghwo6.github.io/B01-01/` (기본값) | 38 / 29 | 4 / 4 | 4/4 O | 성공 | mitmproxy / Let's Encrypt YR1 |
 | `https://www.wikipedia.org/` (회귀) | 16 / 16 | 2 / 2 | 2/2 O | 성공 | mitmproxy / Let's Encrypt YE2 |
 
+FR-C6 (2026-12-03, 기본 URL): A, B 각각 포매팅 성공 4, 실패 0. 예: `free.min.js` 0줄(개행 없음) → 20,187줄. 포매팅 후에도 JS 일치 4/4 O 유지.
+
 ---
 
 ## 10. 제약과 알려진 이슈
@@ -236,6 +251,7 @@ ID는 수락 기준(9장)과 연결된다.
 | 캡처 타이밍 | 2번이 tcpdump 시작 전에 접속하면 첫 연결이 빠질 수 있음 | client 시작 시 `sleep 2` |
 | 리포트 파일 매칭 (해결, 2026-12-03) | 예전에는 파일명 끝부분으로 매칭해서 `?token=` 같은 쿼리가 있는 URL이 잘못 매칭됨 (실제로는 같은 파일인데 X) | 내용 해시로 매칭하도록 변경 |
 | 실행 셸 | Windows PowerShell에서 `bash`는 WSL bash를 실행 → WSL에 Docker 연동이 없으면 실패 | Git Bash로 실행 (USAGE 5장) |
+| Git Bash 경로 변환 | `docker compose run ... /out/x` 인자가 `C:/Program Files/Git/out/x`로 바뀜 | 해당 명령에 `MSYS_NO_PATHCONV=1` |
 | 요청 수 차이 | A와 B의 요청 수가 다를 수 있음 (예: 38 vs 29) | 정상. 브라우저 백그라운드 요청과 캐시 차이. JS 일치로 판정 |
 | HTTP/3 | QUIC은 프록시와 캡처 필터를 우회 | `--disable-quic` |
 | 피닝, HSTS preload | 일부 앱이나 도메인은 실습 A가 실패할 수 있음 | 범위 밖 |

@@ -53,6 +53,15 @@ services:
       - ./out/lab-b:/out
     depends_on: [keylog-gw]
 
+  # ---------- 공통: JS 포매팅 ----------
+  js-fmt:                  # 수집한 JS를 Prettier로 포매팅 (원본은 그대로 둠)
+    build: ./fmt
+    profiles: ["a", "b"]
+    entrypoint: ["/usr/local/bin/format.sh"]
+    network_mode: none
+    volumes:
+      - ./out:/out
+
   keylog-analyze:          # 1번 쪽 오프라인 분석 (인터넷 불필요)
     build: ./gw
     profiles: ["b"]

@@ -51,6 +51,7 @@ R=out/report.md
   echo
   echo "- 실습 A: \`out/lab-a/\` (requests.log, js/, page-untrusted.html, page-trusted.html)"
   echo "- 실습 B: \`out/lab-b/\` (capture.pcap, sslkeys.log, objects/)"
+  echo "- 읽기 좋게 포매팅한 JS: \`out/lab-a/js-pretty/\`, \`out/lab-b/js-pretty/\` (해시 비교는 원본 기준)"
   echo "- Wireshark에서 보기: capture.pcap 열기 → 편집 → 설정 → Protocols → TLS → (Pre)-Master-Secret log filename에 sslkeys.log 지정"
 } > "$R"
 

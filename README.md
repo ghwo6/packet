@@ -77,6 +77,7 @@ client/                 2번: Alpine + headless Chromium
 gw/                     실습 B 1번: tcpdump + tshark
   analyze.sh              키 없이 / 키 넣고 복호화 비교
 mitm/capture.py         실습 A 1번: mitmproxy 애드온 (기록, JS 저장, HTML 주입)
+fmt/                    JS 포매터 (Prettier). 원본 옆에 js-pretty/ 사본 생성
 out/                    실행 결과 (실행할 때마다 덮어씀)
   report.md               비교 리포트
   certs/                  mitmproxy CA (실습용. 절대 실제 PC에 설치하지 말 것)

@@ -26,6 +26,7 @@ docker-compose.yml   profile a: mitm-gw, mitm-client / profile b: keylog-gw, key
 client/              2번 이미지 (Alpine 3.20 + chromium, nss-tools, openssl). run-mitm.sh, run-keylog.sh
 gw/                  실습 B 1번 이미지 (tcpdump, tshark). analyze.sh
 mitm/capture.py      실습 A 1번 mitmproxy 애드온
+fmt/                 js-fmt 이미지 (Node 22 + Prettier 3.3.3). format.sh: js/ → js-pretty/
 out/                 실행 결과. 매번 재생성. 비밀 포함 (CA 개인키, 세션 키)
 docs/                SPEC, USAGE, 실습별 설명
 ```
@@ -39,8 +40,10 @@ docs/                SPEC, USAGE, 실습별 설명
 5. **Chromium에는 `--disable-quic`를 유지합니다.** QUIC(UDP)은 프록시와 캡처 필터를 우회합니다.
 6. **mitmproxy CA를 호스트나 실제 브라우저에 설치하지 않습니다.** CA 등록은 컨테이너 안 NSS DB에서만 합니다.
 7. **`out/`의 내용을 외부로 보내거나 커밋하지 않습니다.**
-8. 이미지 버전은 고정합니다 (`mitmproxy/mitmproxy:11.0.2`, `alpine:3.20`). 올릴 때는 전체 재검증이 필요합니다.
+8. 이미지 버전은 고정합니다 (`mitmproxy/mitmproxy:11.0.2`, `alpine:3.20`, `node:22.11.0-alpine` + `prettier@3.3.3`). 올릴 때는 전체 재검증이 필요합니다.
 9. 셸 스크립트는 LF로 유지합니다. Dockerfile이 빌드할 때 `\r`을 제거하지만, 호스트에서 도는 `run-*.sh`는 직접 LF여야 합니다.
+10. **수집한 원본 JS(`js/`, `objects/`)는 수정하지 않습니다.** 리포트가 원본 바이트의 SHA-256으로 A와 B를 비교합니다. 가공은 `js-pretty/` 같은 별도 폴더에 합니다.
+11. **컨테이너 안 경로(`/out/...`)를 명령 인자로 넘길 때는 `MSYS_NO_PATHCONV=1`을 붙입니다.** Git Bash가 `C:/Program Files/Git/out/...`로 바꿔 버립니다.
 
 ## 범위 밖 (요청이 와도 하지 않음)
 
