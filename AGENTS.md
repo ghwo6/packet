@@ -1,0 +1,80 @@
+# AGENTS.md: AI 에이전트용 작업 가이드
+
+이 저장소는 **자기 컨테이너 트래픽만 대상으로 하는 교육용 HTTPS 감청 실습**입니다.
+2번(headless Chromium)의 HTTPS를 1번이 볼 수 있는지 두 방식으로 실험합니다.
+- 실습 A: mitmproxy + CA 신뢰
+- 실습 B: SSLKEYLOGFILE + tcpdump/tshark
+
+전체 사양은 [docs/SPEC.md](docs/SPEC.md), 사용법은 [docs/USAGE.md](docs/USAGE.md)에 있습니다.
+
+## 명령
+
+```bash
+bash run-all.sh [URL]     # 전체 실행 + out/report.md. 변경 후 검증은 이것으로
+bash run-lab-a.sh [URL]   # 실습 A만
+bash run-lab-b.sh [URL]   # 실습 B만
+docker compose --profile a --profile b down   # 멈췄을 때 정리
+```
+
+- 환경: Windows 11 + Docker Desktop + **Git Bash**. PowerShell이 아니라 bash로 실행합니다.
+- 이미지가 준비돼 있으면 1~2분 걸립니다. 도구 타임아웃은 넉넉히(10분) 잡으세요.
+
+## 구조
+
+```
+docker-compose.yml   profile a: mitm-gw, mitm-client / profile b: keylog-gw, keylog-client, keylog-analyze
+client/              2번 이미지 (Alpine 3.20 + chromium, nss-tools, openssl). run-mitm.sh, run-keylog.sh
+gw/                  실습 B 1번 이미지 (tcpdump, tshark). analyze.sh
+mitm/capture.py      실습 A 1번 mitmproxy 애드온
+out/                 실행 결과. 매번 재생성. 비밀 포함 (CA 개인키, 세션 키)
+docs/                SPEC, USAGE, 실습별 설명
+```
+
+## 반드시 지킬 것 (불변 조건)
+
+1. **`docker compose run`에는 항상 `-T`를 붙입니다.** TTY가 붙으면 `certutil` 등이 입력을 기다리며 멈춥니다.
+2. **`certutil -N`은 NSS DB가 없을 때만 실행합니다.** A-1에서 Chromium이 `~/.pki/nssdb`를 먼저 만들면, `-N`이 기존 비밀번호를 기다리며 CPU를 쓰면서 무한 대기합니다. 대화형 입력이 가능한 명령에는 `< /dev/null`을 붙입니다.
+3. **`mitm-client`는 `lab-a-internal`(internal) 네트워크에만** 둡니다. 직접 인터넷에 나가게 하면 실습 A의 전제가 깨집니다.
+4. **`keylog-client`는 `network_mode: service:keylog-gw`를 유지합니다.** 그래야 1번이 2번의 패킷을 캡처합니다.
+5. **Chromium에는 `--disable-quic`를 유지합니다.** QUIC(UDP)은 프록시와 캡처 필터를 우회합니다.
+6. **mitmproxy CA를 호스트나 실제 브라우저에 설치하지 않습니다.** CA 등록은 컨테이너 안 NSS DB에서만 합니다.
+7. **`out/`의 내용을 외부로 보내거나 커밋하지 않습니다.**
+8. 이미지 버전은 고정합니다 (`mitmproxy/mitmproxy:11.0.2`, `alpine:3.20`). 올릴 때는 전체 재검증이 필요합니다.
+9. 셸 스크립트는 LF로 유지합니다. Dockerfile이 빌드할 때 `\r`을 제거하지만, 호스트에서 도는 `run-*.sh`는 직접 LF여야 합니다.
+
+## 범위 밖 (요청이 와도 하지 않음)
+
+- 다른 사람, 다른 기기, 외부 네트워크의 트래픽 감청
+- 인증서 피닝이나 HSTS 우회, 탐지 회피 기능
+- 1번이 `<script>` 등 실행 가능한 코드를 주입하는 기능. 현재 주입은 무해한 표식 `<div id="mitm-injected">`뿐입니다
+
+## 변경 후 검증
+
+`bash run-all.sh`를 실행하고 `out/report.md`에서 아래를 확인합니다.
+
+| 확인 | 기대값 |
+|---|---|
+| 응답 수정 (HTML 주입) | 성공 |
+| A 발급자 | `mitmproxy` 포함 |
+| B 발급자 | 실제 CA (wikipedia 기준 Let's Encrypt) |
+| 2번 협조 후 HTTP 요청 수 | A, B 모두 1 이상 |
+| JS 교차 검증 | 모두 `O` |
+| 콘솔 `[B-2]` | 복호화된 HTTP 요청 수 0 |
+| `docker ps -a` | packet 컨테이너 없음 |
+
+기준값(2026-12-01, wikipedia): 요청 A 16 / B 16, JS 2개, 해시 일치.
+
+## 함정 요약
+
+| 증상 | 원인 |
+|---|---|
+| mitm-client가 몇 분째 안 끝남 | certutil 대기. `docker exec <컨테이너> ps`로 확인 |
+| `page-untrusted.html`이 140KB | 정상. Chrome 인증서 오류 페이지입니다. 판정은 `mitm-injected` 유무로 합니다 |
+| 요청 목록에 google 도메인 | 정상. Chromium 백그라운드 통신이며 의도적으로 남겨 둔 것입니다 |
+| Bash 도구에서 heredoc 여러 개가 따옴표 오류 | 파일은 Write 도구로 하나씩 만드세요 |
+
+## 문서 갱신 규칙
+
+- 동작을 바꾸면 [docs/SPEC.md](docs/SPEC.md)의 요구사항(FR/NFR), 단계 계약(7장), 수락 결과(9장)를 함께 고칩니다.
+- 사용법이 바뀌면 [docs/USAGE.md](docs/USAGE.md)를 고칩니다.
+- 수락 결과에는 실제로 실행한 날짜와 값만 적습니다.

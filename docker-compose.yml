@@ -1,0 +1,62 @@
+# 실습 A: mitmproxy (1번이 중간에서 TLS를 끊고 다시 맺음 -> 보기 + 수정)
+# 실습 B: SSLKEYLOGFILE (1번은 캡처만, 2번이 세션 키를 넘겨줌 -> 보기만)
+
+networks:
+  lab-a-internal:
+    internal: true        # 2번은 이 네트워크에만 연결 -> 인터넷 직접 접근 불가, 1번 경유만 가능
+  lab-a-external: {}
+
+services:
+  # ---------- 실습 A ----------
+  mitm-gw:                 # 1번: 통신 담당 (프록시)
+    image: mitmproxy/mitmproxy:11.0.2
+    profiles: ["a"]
+    command: >
+      mitmdump --listen-port 8080 --set confdir=/certs
+      -s /addon/capture.py
+    volumes:
+      - ./mitm:/addon:ro
+      - ./out/certs:/certs
+      - ./out/lab-a:/out
+    networks: [lab-a-internal, lab-a-external]
+
+  mitm-client:             # 2번: 브라우저
+    build: ./client
+    profiles: ["a"]
+    command: ["/usr/local/bin/run-mitm.sh"]
+    environment:
+      - TARGET_URL=${TARGET_URL:-https://www.wikipedia.org/}
+    volumes:
+      - ./out/certs:/certs:ro
+      - ./out/lab-a:/out
+    networks: [lab-a-internal]
+    depends_on: [mitm-gw]
+
+  # ---------- 실습 B ----------
+  keylog-gw:               # 1번: 통신 담당 (패킷 캡처)
+    build: ./gw
+    profiles: ["b"]
+    command: ["tcpdump", "-i", "any", "-U", "-w", "/out/capture.pcap", "port 443 or port 53"]
+    cap_add: [NET_ADMIN, NET_RAW]
+    volumes:
+      - ./out/lab-b:/out
+
+  keylog-client:           # 2번: 브라우저 (1번의 네트워크 스택을 그대로 사용)
+    build: ./client
+    profiles: ["b"]
+    command: ["/usr/local/bin/run-keylog.sh"]
+    network_mode: "service:keylog-gw"
+    environment:
+      - TARGET_URL=${TARGET_URL:-https://www.wikipedia.org/}
+      - SSLKEYLOGFILE=/out/sslkeys.log   # 2번이 1번에게 '정보를 제공'하는 부분
+    volumes:
+      - ./out/lab-b:/out
+    depends_on: [keylog-gw]
+
+  keylog-analyze:          # 1번 쪽 오프라인 분석 (인터넷 불필요)
+    build: ./gw
+    profiles: ["b"]
+    command: ["/usr/local/bin/analyze.sh"]
+    network_mode: none
+    volumes:
+      - ./out/lab-b:/out

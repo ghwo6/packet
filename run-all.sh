@@ -1,0 +1,56 @@
+#!/bin/bash
+# 실습 A + B를 연속 실행하고 결과 비교 리포트(out/report.md) 생성
+# 사용법: bash run-all.sh [URL]   (기본: https://www.wikipedia.org/)
+cd "$(dirname "$0")"
+URL="${1:-https://www.wikipedia.org/}"
+QUIET='^#|^ ?=>|Container|Network|Built|Building|build|^$'
+
+echo "########## 실습 A (mitmproxy) ##########"
+bash run-lab-a.sh "$URL" 2>&1 | tee out/lab-a.log | grep -Ev "$QUIET"
+echo
+echo "########## 실습 B (SSLKEYLOGFILE) ##########"
+bash run-lab-b.sh "$URL" 2>&1 | tee out/lab-b.log | grep -Ev "$QUIET"
+
+# ---- 비교 리포트 ----
+sha() { sha256sum "$1" | cut -c1-16; }
+R=out/report.md
+{
+  echo "# 실습 결과 리포트"
+  echo
+  echo "- 대상: $URL"
+  echo "- 실행 시각: $(date '+%Y-%m-%d %H:%M:%S')"
+  echo
+  echo "## 요약"
+  echo
+  echo "| 항목 | 실습 A (mitmproxy) | 실습 B (SSLKEYLOGFILE) |"
+  echo "|---|---|---|"
+  echo "| 1번 혼자일 때 | TLS 핸드셰이크 실패 (CA 미신뢰) | 도메인(SNI)만 보임, HTTP 요청 0건 |"
+  echo "| 2번 협조 후 HTTP 요청 수 | $(wc -l < out/lab-a/requests.log) | $(grep -o '복호화된 HTTP 요청 수: [0-9]*' out/lab-b.log | tail -1 | grep -o '[0-9]*$') |"
+  echo "| 추출된 JS 파일 수 | $(ls out/lab-a/js | wc -l) | $(ls out/lab-b/objects 2>/dev/null | grep -c '\.js') |"
+  echo "| 응답 수정 (HTML 주입) | $(grep -q mitm-injected out/lab-a/page-trusted.html && echo '성공' || echo '실패') | 불가 (수동 관찰만) |"
+  echo "| 2번이 본 인증서 발급자 | \`$(cat out/lab-a/issuer.txt 2>/dev/null)\` | \`$(cat out/lab-b/issuer.txt 2>/dev/null)\` |"
+  echo
+  echo "## JS 파일 교차 검증 (SHA-256 앞 16자리)"
+  echo
+  echo "두 방식이 같은 원본 JS를 얻었는지 비교합니다."
+  echo
+  echo "| 파일 | 실습 A | 실습 B | 일치 |"
+  echo "|---|---|---|---|"
+  for a in out/lab-a/js/*; do
+    [ -f "$a" ] || continue
+    base=$(basename "$a" | sed 's/.*_//')          # URL을 평탄화한 이름 -> 마지막 파일명
+    b=$(ls out/lab-b/objects/ 2>/dev/null | grep -F "${base%%\?*}" | head -1)
+    ha=$(sha "$a"); hb=$([ -n "$b" ] && sha "out/lab-b/objects/$b" || echo "-")
+    echo "| $base | $ha | $hb | $([ "$ha" = "$hb" ] && echo O || echo X) |"
+  done
+  echo
+  echo "## 산출물 위치"
+  echo
+  echo "- 실습 A: \`out/lab-a/\` (requests.log, js/, page-untrusted.html, page-trusted.html)"
+  echo "- 실습 B: \`out/lab-b/\` (capture.pcap, sslkeys.log, objects/)"
+  echo "- Wireshark에서 보기: capture.pcap 열기 → 편집 → 설정 → Protocols → TLS → (Pre)-Master-Secret log filename에 sslkeys.log 지정"
+} > "$R"
+
+echo
+echo "########## 비교 리포트 ($R) ##########"
+cat "$R"
