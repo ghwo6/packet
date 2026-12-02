@@ -42,13 +42,15 @@
 |---|---|---|
 | [docs/USAGE.md](docs/USAGE.md) | 사용자 | 설치, 실행, 결과 읽기, 응용, 문제 해결 |
 | [docs/SPEC.md](docs/SPEC.md) | 사용자, 개발자 | PRD/사양서: 목적, 요구사항, 아키텍처, 산출물, 수락 기준 |
+| [docs/SENSITIVE-DATA.md](docs/SENSITIVE-DATA.md) | 사용자 (**로그인 전 필독**) | 대화형 모드에서 비밀번호, 쿠키가 어느 파일에 언제까지 남는지 |
 | [docs/lab-a-mitmproxy.md](docs/lab-a-mitmproxy.md) | 학습자 | 실습 A 원리와 방어 |
 | [docs/lab-b-sslkeylog.md](docs/lab-b-sslkeylog.md) | 학습자 | 실습 B 원리와 방어 |
 | [AGENTS.md](AGENTS.md) | AI 에이전트 | 명령, 불변 조건, 함정, 검증 방법 (CLAUDE.md가 이 파일을 불러옴) |
 
 ## 빠른 시작
 
-준비물은 Docker Desktop 하나입니다. Windows라면 Git Bash에서 실행하세요.
+준비물은 Docker Desktop 하나입니다. Windows라면 **Git Bash**에서 실행하세요.
+PowerShell에서 `bash`를 치면 WSL이 실행되어 동작하지 않습니다. 이때는 `& "C:\Program Files\Git\bin\bash.exe" live-a.sh`처럼 실행하세요.
 
 ```bash
 bash run-all.sh                        # A + B 실행 후 out/report.md 생성
@@ -59,6 +61,21 @@ bash run-lab-b.sh [URL]                # 실습 B만
 ```
 
 처음 실행할 때는 이미지를 받고 빌드하느라 몇 분 걸립니다. 브라우저 이미지가 약 900MB입니다.
+
+### 대화형 모드: 직접 서핑하면서 확인
+
+```bash
+bash live-a.sh          # 화면 http://127.0.0.1:3000 + mitmweb http://127.0.0.1:8081 (실시간)
+bash live-b.sh          # 화면 http://127.0.0.1:3000, 1번은 계속 캡처
+bash snap.sh [도메인]    # 원하는 페이지가 나왔을 때: 결과 정리 (값은 가림, JS 포매팅)
+bash live-stop.sh       # 종료: 브라우저 프로필과 원문 파일 자동 삭제
+
+# 선택: 응답 본문(HTML, 이미지, JSON, 문서)도 남기기 (기본 꺼짐)
+bash live-a.sh --save-bodies --save-domain=example.com --save-types=text/html,image/
+bash live-stop.sh --keep-bodies    # bodies/(A), objects/(B)를 out/kept/로 옮겨 남김
+```
+
+로그인할 계획이면 먼저 [docs/SENSITIVE-DATA.md](docs/SENSITIVE-DATA.md)를 읽으세요. 대화형 브라우저 이미지는 약 4.4GB입니다.
 
 ## 파일 구조
 
@@ -78,11 +95,18 @@ gw/                     실습 B 1번: tcpdump + tshark
   analyze.sh              키 없이 / 키 넣고 복호화 비교
 mitm/capture.py         실습 A 1번: mitmproxy 애드온 (기록, JS 저장, HTML 주입)
 fmt/                    JS 포매터 (Prettier). 원본 옆에 js-pretty/ 사본 생성
+live-a.sh, live-b.sh    대화형 모드 시작
+snap.sh, live-stop.sh   대화형 결과 정리 / 종료(원문 자동 삭제)
+env-check.sh            실행 환경 확인 (WSL bash로 실행하면 안내 후 중단)
+live/                   대화형 2번: 화면 있는 Chromium + CA 등록 스크립트
+mitm/live.py            대화형 A 1번: mitmweb 애드온 (마스킹 기록)
+gw/live-analyze.sh      대화형 B: 복호화 + 마스킹 요약
 out/                    실행 결과 (실행할 때마다 덮어씀)
   report.md               비교 리포트
   certs/                  mitmproxy CA (실습용. 절대 실제 PC에 설치하지 말 것)
   lab-a/                  requests.log, js/, page-*.html, issuer.txt
   lab-b/                  capture.pcap, sslkeys.log, objects/, issuer.txt
+  live-a/, live-b/        대화형 결과 (requests.log, auth.log는 마스킹. 원문은 stop 때 삭제)
 ```
 
 ## 주의

@@ -5,6 +5,9 @@ networks:
   lab-a-internal:
     internal: true        # 2번은 이 네트워크에만 연결 -> 인터넷 직접 접근 불가, 1번 경유만 가능
   lab-a-external: {}
+  live-a-internal:
+    internal: true        # 대화형 A의 브라우저도 인터넷 직접 접근 불가
+  live-a-external: {}
 
 services:
   # ---------- 실습 A ----------
@@ -56,7 +59,7 @@ services:
   # ---------- 공통: JS 포매팅 ----------
   js-fmt:                  # 수집한 JS를 Prettier로 포매팅 (원본은 그대로 둠)
     build: ./fmt
-    profiles: ["a", "b"]
+    profiles: ["a", "b", "live-a", "live-b"]
     entrypoint: ["/usr/local/bin/format.sh"]
     network_mode: none
     volumes:
@@ -69,3 +72,86 @@ services:
     network_mode: none
     volumes:
       - ./out/lab-b:/out
+
+  # =====================================================================
+  # 대화형 모드: 사람이 브라우저 화면(127.0.0.1:3000)을 직접 조작
+  #   - 브라우저 프로필은 익명 볼륨 -> live-stop.sh의 'down -v'로 매번 삭제
+  #   - 모든 포트는 127.0.0.1에만 공개
+  # =====================================================================
+
+  # ---------- 대화형 A: mitmweb으로 실시간 확인 ----------
+  live-mitm-gw:            # 1번: 프록시 + 웹 UI(8081)
+    image: mitmproxy/mitmproxy:11.0.2
+    profiles: ["live-a"]
+    command: >
+      mitmweb --web-host 0.0.0.0 --web-port 8081 --no-web-open-browser
+      --listen-port 8080 --set confdir=/certs -s /addon/live.py
+    environment:
+      - TZ=KST-9            # 로그 시각을 한국 시간으로 (이미지에 tzdata가 없어 POSIX 형식 사용)
+      # 응답 본문 저장 (선택, 기본 꺼짐). live-a.sh --save-bodies 등이 설정
+      - SAVE_BODIES=${SAVE_BODIES:-0}
+      - SAVE_DOMAIN=${SAVE_DOMAIN:-}
+      - SAVE_TYPES=${SAVE_TYPES:-}
+      - SAVE_MAX_MB=${SAVE_MAX_MB:-20}
+    ports: ["127.0.0.1:8081:8081"]
+    volumes:
+      - ./mitm:/addon:ro
+      - ./out/certs:/certs
+      - ./out/live-a:/out
+    networks: [live-a-internal, live-a-external]
+
+  live-browser-a:          # 2번: 화면 있는 Chromium (인터넷 차단 네트워크, 1번 프록시 경유)
+    build: ./live
+    profiles: ["live-a"]
+    shm_size: 1gb
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Asia/Seoul
+      - LAB_CA=/certs/mitmproxy-ca-cert.pem        # init-ca.sh가 NSS DB에 신뢰 등록
+      - CHROME_CLI=--proxy-server=http://live-mitm-gw:8080 --disable-quic
+    volumes:
+      - ./out/certs:/certs:ro
+    networks: [live-a-internal]
+    depends_on: [live-mitm-gw]
+
+  live-ui-a:               # 화면 중계: 브라우저가 internal 네트워크라 호스트에서 직접 못 붙음
+    image: alpine/socat:1.8.1.1
+    profiles: ["live-a"]
+    command: ["tcp-listen:3000,fork,reuseaddr", "tcp-connect:live-browser-a:3000"]
+    ports: ["127.0.0.1:3000:3000"]
+    networks: [live-a-internal, live-a-external]
+    depends_on: [live-browser-a]
+
+  # ---------- 대화형 B: 계속 캡처, 원하는 시점에 복호화 ----------
+  live-keylog-gw:          # 1번: 패킷 캡처 (화면 포트도 여기서 공개: 2번이 이 네트워크를 공유)
+    build: ./gw
+    profiles: ["live-b"]
+    command: ["tcpdump", "-i", "any", "-U", "-w", "/out/capture.pcap", "port 443 or port 53"]
+    cap_add: [NET_ADMIN, NET_RAW]
+    ports: ["127.0.0.1:3000:3000"]
+    volumes:
+      - ./out/live-b:/out
+
+  live-browser-b:          # 2번: 화면 있는 Chromium, 세션 키를 공유 볼륨에 기록
+    build: ./live
+    profiles: ["live-b"]
+    shm_size: 1gb
+    network_mode: "service:live-keylog-gw"
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Asia/Seoul
+      - SSLKEYLOGFILE=/out/sslkeys.log
+      - CHROME_CLI=--disable-quic
+    volumes:
+      - ./out/live-b:/out
+    depends_on: [live-keylog-gw]
+
+  live-analyze:            # 1번 쪽 분석: snap.sh가 호출 (인터넷 불필요)
+    build: ./gw
+    profiles: ["live-b"]
+    command: ["/usr/local/bin/live-analyze.sh"]
+    network_mode: none
+    volumes:
+      - ./out/live-b:/out

@@ -5,7 +5,7 @@
 | 프로젝트 | HTTPS 감청 실습 랩 (packet) |
 | 문서 버전 | 1.0 |
 | 상태 | 구현 완료, 수락 테스트 통과 (2026-12-01) |
-| 관련 문서 | [README](../README.md) · [사용 설명서](USAGE.md) · [실습 A](lab-a-mitmproxy.md) · [실습 B](lab-b-sslkeylog.md) · [에이전트 가이드](../AGENTS.md) |
+| 관련 문서 | [README](../README.md) · [사용 설명서](USAGE.md) · [민감 정보 위치](SENSITIVE-DATA.md) · [실습 A](lab-a-mitmproxy.md) · [실습 B](lab-b-sslkeylog.md) · [에이전트 가이드](../AGENTS.md) |
 
 ---
 
@@ -26,7 +26,7 @@
 - 다른 사람이나 외부 기기의 트래픽 감청 (범위 밖이며 불법)
 - 인증서 피닝 우회, HSTS 우회, TLS 취약점 공격
 - 상시 운영하는 프록시나 모니터링 도구
-- GUI 브라우저 화면 제공 (headless 브라우저만 사용)
+- 외부에 공개하는 원격 브라우저 서비스 (대화형 화면은 `127.0.0.1` 전용)
 
 ---
 
@@ -88,6 +88,26 @@ ID는 수락 기준(9장)과 연결된다.
 | FR-C5 | 실행이 끝나면 실습 컨테이너가 남지 않아야 한다 |
 | FR-C6 | 수집한 JS를 사람이 읽기 좋게 포매팅한 사본을 `js-pretty/`에 만들어야 한다. 원본은 바꾸지 않는다 (FR-C3이 원본 바이트를 비교하므로) |
 
+### 대화형 모드 (live)
+| ID | 요구사항 |
+|---|---|
+| FR-L1 | 사용자가 호스트 브라우저 탭(`127.0.0.1:3000`)으로 컨테이너 안 Chromium을 직접 조작할 수 있어야 한다 |
+| FR-L2 | 대화형 A: 2번은 인터넷 차단 네트워크에 있고, 1번(mitmweb)을 통해서만 통신해야 한다. 1번의 결과를 `127.0.0.1:8081`에서 실시간으로 볼 수 있어야 한다 |
+| FR-L3 | 대화형 A: mitmproxy CA는 컨테이너 브라우저의 NSS DB에만 등록한다. 호스트에는 설치하지 않는다 |
+| FR-L4 | 대화형 B: 1번은 세션 내내 캡처하고, `snap.sh`를 실행한 시점까지의 캡처를 복호화해야 한다 |
+| FR-L5 | 파일로 남기는 텍스트 결과(`requests.log`, `auth.log`)에서 쿠키, Authorization, Set-Cookie, 민감한 폼/JSON/쿼리 값을 가려야 한다 (`***(길이)`) |
+| FR-L6 | 브라우저 프로필은 세션마다 새로 만들고, `live-stop.sh`로 삭제해야 한다 |
+| FR-L7 | `live-stop.sh`는 원문이 담긴 파일(`capture.pcap`, `sslkeys.log`, `objects/`)을 항상 자동 삭제해야 한다 |
+| FR-L8 | 대화형 시작 스크립트는 이전 세션을 먼저 정리해야 한다 (FR-L6, L7 보장) |
+| FR-L9 | 모든 포트는 `127.0.0.1`에만 공개해야 한다 |
+| FR-L10 | 대화형 A의 1번은 응답을 수정(HTML 주입)하지 않는다. 실제 로그인 사이트를 망가뜨리지 않기 위함 |
+| FR-L11 | 대화형 A는 `--save-bodies`(또는 `SAVE_BODIES=1`)일 때만 응답 본문을 `bodies/`에 저장하고 `bodies-index.tsv`(파일명, Content-Type, 크기, 쿼리 마스킹된 URL)를 기록한다. 기본은 저장하지 않는다 |
+| FR-L12 | 본문 저장은 도메인(`SAVE_DOMAIN`, 하위 도메인 포함), Content-Type 앞부분(`SAVE_TYPES`), 최대 크기(`SAVE_MAX_MB`)로 거를 수 있다 |
+| FR-L13 | 본문 저장 옵션은 `requests.log`, `auth.log`의 마스킹과 `js/` 원본에 영향을 주지 않는다 |
+| FR-L14 | `live-stop.sh --keep-bodies`(= `--keep-objects`)일 때만 `bodies/`(A), `objects/`(B)를 `out/kept/<모드>-<시각>/`로 옮겨 남긴다. 옵션이 없으면 삭제한다 |
+| FR-L15 | `capture.pcap`, `sslkeys.log`는 `--keep-bodies`와 상관없이 항상 삭제한다 |
+| FR-L16 | 대화형 B에서 `--keep-objects`로 종료하면, 캡처를 지우기 전에 마지막으로 분석해서 종료 시점까지의 본문을 남긴다 |
+
 ---
 
 ## 5. 비기능 요구사항
@@ -100,6 +120,7 @@ ID는 수락 기준(9장)과 연결된다.
 | NFR-4 | 실습 트래픽은 호스트 PC의 신뢰 저장소나 브라우저에 영향이 없어야 함 | CA는 컨테이너 안 NSS DB에만 등록 |
 | NFR-5 | 외부 이미지 버전 고정 | `mitmproxy/mitmproxy:11.0.2`, `alpine:3.20`, `node:22.11.0-alpine` + `prettier@3.3.3` |
 | NFR-6 | 디스크: 브라우저 이미지 약 900MB | 측정값 924MB |
+| NFR-7 | 대화형 브라우저 이미지 버전 고정 | `linuxserver/chromium:b8f70cfa-ls65` (약 4.4GB), `alpine/socat:1.8.1.1` |
 
 ---
 
@@ -128,7 +149,22 @@ ID는 수락 기준(9장)과 연결된다.
   keylog-analyze (network_mode: none): tshark로 키 없이 / 키 넣고 분석
 ```
 
-### 6.3 기술 선택과 이유
+### 6.3 대화형 모드
+```
+대화형 A                                                    대화형 B
+ 호스트 탭 127.0.0.1:3000 ─> live-ui-a (socat) ─┐            호스트 탭 127.0.0.1:3000
+                                                │                   │
+ live-a-internal (internal)                     ▼            ┌──── live-keylog-gw 네트워크 ─────┐
+ ┌──────────────────────┐   프록시   ┌─────────────────┐       │ tcpdump -> capture.pcap         │
+ │ live-browser-a (2번)  │ ────────> │ live-mitm-gw    │ ─> 인터넷 │ live-browser-b (2번)            │ ─> 인터넷
+ │ Chromium + Selkies   │           │ mitmweb :8081   │       │  SSLKEYLOGFILE -> sslkeys.log   │
+ │ NSS DB에 CA 신뢰      │           │ live.py (마스킹) │       └─────────────────────────────────┘
+ └──────────────────────┘           └─────────────────┘        snap.sh -> live-analyze (network none)
+ 호스트 탭 127.0.0.1:8081 ──────────────────┘
+```
+- 브라우저가 internal 네트워크에 있으면 포트를 호스트에 공개할 수 없습니다. 그래서 두 네트워크에 걸친 socat 중계(`live-ui-a`)로 화면 포트만 내보냅니다.
+
+### 6.4 기술 선택과 이유
 | 결정 | 이유 |
 |---|---|
 | Docker-in-Docker 대신 compose 서비스 2개 | 같은 목적을 더 단순하게 달성. 특권 모드가 필요 없음 |
@@ -156,6 +192,14 @@ ID는 수락 기준(9장)과 연결된다.
 | `mitm/capture.py` | mitmproxy 애드온: 기록, JS 저장, HTML에 표식 주입 | HTTP 흐름 | `requests.log`, `js/`, `js-index.tsv` |
 | `fmt/Dockerfile` | Node 22 + Prettier 3.3.3. 서비스 `js-fmt` (profile a, b 공통, `network_mode: none`) | - | - |
 | `fmt/format.sh <원본> <출력>` | 이름에 `.js`가 있는 파일만 Prettier로 포매팅. 쿼리 꼬리 제거, 파싱 실패 시 원본 복사 | `js/` 또는 `objects/` | `js-pretty/` |
+
+| `live-a.sh [--save-bodies] [--save-domain=] [--save-types=] [--save-max-mb=]`, `live-b.sh` | 대화형 시작. 옵션 해석(A) → 이전 세션 정리 → 기동 → 화면 준비 대기 → 안내 | - | 콘솔 |
+| `snap.sh [도메인]` | 실행 중인 모드를 감지. B면 `live-analyze` 실행. 공통으로 JS 포매팅 후 요약 출력 | - | `out/live-*/` |
+| `live-stop.sh [--keep-bodies\|--keep-objects] [--quiet]` | (keep이고 B 실행 중이면 마지막 분석) → `down -v`(컨테이너, 프로필 볼륨) → (keep이면 본문을 `out/kept/`로 이동) → 원문 파일 삭제 | - | 콘솔, `out/kept/` |
+| `live/Dockerfile` | `linuxserver/chromium` + `libnss3-tools` + 시작 스크립트 | - | - |
+| `live/init-ca.sh` | 컨테이너 시작 시(root) `LAB_CA`가 있으면 `/config/.pki/nssdb`에 CA 신뢰 등록 | CA 파일 | - |
+| `mitm/live.py` | mitmweb 애드온. 요청 요약, 인증 정보, JS를 **마스킹해서** 기록. 응답 수정 없음. `SAVE_*` 환경변수가 켜져 있으면 응답 본문 원본도 저장 | HTTP 흐름 | `requests.log`, `auth.log`, `js/`, `js-index.tsv`, (선택) `bodies/`, `bodies-index.tsv` |
+| `gw/live-analyze.sh` | 캡처를 키로 복호화. (연결, 스트림)으로 요청과 응답을 짝지어 마스킹된 요약 생성 | `capture.pcap`, `sslkeys.log` | `requests.log`, `auth.log`, `objects/`, `js/` |
 
 ### 7.0 포매터 선택 근거 (wikipedia `index-90ec2e9bbd.js` 기준)
 | 포매터 | 결과 줄 수 | 가장 긴 줄 | 판단 |
@@ -198,6 +242,7 @@ ID는 수락 기준(9장)과 연결된다.
 | `out/lab-a/js/` | 원본 JS | 파일명은 URL의 특수문자를 `_`로 바꾼 것 |
 | `out/lab-a/js-index.tsv` | `파일명<TAB>URL` 한 줄씩 | 저장한 JS의 원래 URL. 리포트가 사용 |
 | `out/lab-a/js-pretty/`, `out/lab-b/js-pretty/` | 포매팅된 JS | 읽기용 사본. 해시 비교에는 쓰지 않음 |
+| `out/live-a/`, `out/live-b/` | 대화형 결과 | 무엇이 원문이고 무엇이 마스킹인지, 언제 삭제되는지는 [SENSITIVE-DATA.md](SENSITIVE-DATA.md) |
 | `out/lab-a/page-untrusted.html` | HTML | Chrome 인증서 오류 페이지 |
 | `out/lab-a/page-trusted.html` | HTML | 주입 태그가 포함된 실제 페이지 DOM |
 | `out/lab-a/issuer.txt` | `issuer=...` | 2번이 본 발급자 (mitmproxy) |
@@ -236,6 +281,27 @@ ID는 수락 기준(9장)과 연결된다.
 | `https://ghwo6.github.io/B01-01/` (기본값) | 38 / 29 | 4 / 4 | 4/4 O | 성공 | mitmproxy / Let's Encrypt YR1 |
 | `https://www.wikipedia.org/` (회귀) | 16 / 16 | 2 / 2 | 2/2 O | 성공 | mitmproxy / Let's Encrypt YE2 |
 
+### 대화형 모드 검증 (2026-12-03)
+
+사람 대신 브라우저 컨테이너 안에서 curl로 **가짜 값**(`FAKEPASS-1234` 등)을 보내 확인. 화면 조작 자체(마우스, 키보드)는 사람이 확인해야 함.
+
+| ID | 결과 | 근거 |
+|---|---|---|
+| FR-L1 | 통과 (HTTP) | `127.0.0.1:3000` → 200, `127.0.0.1:8081` → 200. 화면 조작은 미확인 |
+| FR-L2 | 통과 | 2번에서 직접 `https://example.com` → 실패(exit 6). GUI Chromium 실행 옵션에 `--proxy-server=http://live-mitm-gw:8080 --disable-quic` |
+| FR-L3 | 통과 | 시작 로그 `[lab] CA 등록 완료: lab-mitm-ca C,,`. GUI 브라우저의 시작 페이지 HTTPS 요청이 mitm을 거쳐 200 |
+| FR-L4 | 통과 | 키 51줄, 패킷 2253개 → 요청 63개 복호화 |
+| FR-L5 | 통과 | A, B 모두 `requests.log`, `auth.log`에서 가짜 원문 0건. 응답 Set-Cookie도 요청 URL과 짝지어 표시 |
+| FR-L6 | 통과 | 프로필 볼륨 `d9d12722d885…`가 stop 후 `docker volume inspect` 실패(삭제) |
+| FR-L7 | 통과 | stop 전 `objects/`에 원문 4개 파일 → stop 후 `out/live-b` 전체 원문 0건 |
+| FR-L9 | 통과 | compose 정의의 모든 `ports`가 `127.0.0.1:` |
+| FR-L11 | 통과 | 옵션 없이: `bodies/`, 색인 없음. `--save-bodies`: 색인에 4열 기록, URL `?access_token=***(9)` |
+| FR-L12 | 통과 | 도메인 `postman-echo.com` + 종류 `application/json` → JSON 2개만. example.com, 302 HTML, 브라우저 시작 페이지 제외. 종류만 지정 시 JSON 25, HTML 3만 |
+| FR-L13 | 통과 | 옵션 켠 상태에서 마스킹 로그 원문 0건 |
+| FR-L14 | 통과 | 기본 stop: `bodies/`, 색인 삭제. `--keep-bodies`: `out/kept/live-a-<시각>/`로 이동, 다음 세션 시작 후에도 유지 |
+| FR-L15 | 통과 | `--keep-objects`에도 `capture.pcap`, `sslkeys.log` 삭제 |
+| FR-L16 | 통과 | `snap.sh` 없이 `--keep-objects` → 마지막 분석(요청 62개) 후 `objects/` 86개 보존 |
+
 FR-C6 (2026-12-03, 기본 URL): A, B 각각 포매팅 성공 4, 실패 0. 예: `free.min.js` 0줄(개행 없음) → 20,187줄. 포매팅 후에도 JS 일치 4/4 O 유지.
 
 ---
@@ -252,6 +318,14 @@ FR-C6 (2026-12-03, 기본 URL): A, B 각각 포매팅 성공 4, 실패 0. 예: `
 | 리포트 파일 매칭 (해결, 2026-12-03) | 예전에는 파일명 끝부분으로 매칭해서 `?token=` 같은 쿼리가 있는 URL이 잘못 매칭됨 (실제로는 같은 파일인데 X) | 내용 해시로 매칭하도록 변경 |
 | 실행 셸 | Windows PowerShell에서 `bash`는 WSL bash를 실행 → WSL에 Docker 연동이 없으면 실패 | Git Bash로 실행 (USAGE 5장) |
 | Git Bash 경로 변환 | `docker compose run ... /out/x` 인자가 `C:/Program Files/Git/out/x`로 바뀜 | 해당 명령에 `MSYS_NO_PATHCONV=1` |
+| 대화형 이미지 크기 | `linuxserver/chromium` 약 4.4GB | 첫 실행이 느림. 문서에 안내 |
+| 대화형 이미지 안 headless 실행 | 같은 컨테이너에서 `chromium --headless`를 따로 띄우면 crashpad 오류로 죽음 | 검증은 GUI 브라우저의 실제 요청 로그와 curl로 대체 |
+| 원격 화면 한글 입력 | Selkies에서 IME 입력이 안 될 수 있음 | 사이드바 클립보드로 붙여넣기 |
+| Google 로그인 | 프록시, 원격 환경을 차단할 수 있음 | 서비스 정책. 다른 사이트 사용 |
+| 마스킹 한계 | URL 경로 속 토큰, 목록에 없는 키 이름은 못 가림 | SENSITIVE-DATA.md 5장 |
+| 연속 재시작 시 mitmweb 응답 없음 | 2026-12-03 테스트 중 2회, 직전 세션 정리 직후 `127.0.0.1:8081`이 2분간 응답 없음. 이후 연속 재시작 4회는 정상(12~20초) | 원인 미확정. USAGE 문제 해결에 안내 |
+| 대화형 B `auth.log` 위치 표시 | 드물게 위치가 `110,0,1,1`처럼 숫자로 찍힘. 요청-응답 짝짓기 오류이며 값 노출과는 무관 | 미해결 |
+| 대화형 B 시각 | `auth.log`, `requests.log`의 시각은 캡처 시작 후 경과 초(`+15.1s`) | A는 실제 시각(KST) |
 | 요청 수 차이 | A와 B의 요청 수가 다를 수 있음 (예: 38 vs 29) | 정상. 브라우저 백그라운드 요청과 캐시 차이. JS 일치로 판정 |
 | HTTP/3 | QUIC은 프록시와 캡처 필터를 우회 | `--disable-quic` |
 | 피닝, HSTS preload | 일부 앱이나 도메인은 실습 A가 실패할 수 있음 | 범위 밖 |
@@ -270,7 +344,6 @@ FR-C6 (2026-12-03, 기본 URL): A, B 각각 포매팅 성공 4, 실패 0. 예: `
 
 | 우선순위 | 항목 |
 |---|---|
-| 중 | mitmweb UI 모드 (127.0.0.1:8081)로 실시간 관찰 |
 | 중 | 인증서 피닝 데모: 피닝한 클라이언트가 실습 A에서 실패하는 것을 보이기 |
 | 하 | ECH(Encrypted Client Hello) 지원 사이트로 SNI 숨김 비교 |
 | 하 | DoH를 켜서 B-2의 DNS 노출 비교 |

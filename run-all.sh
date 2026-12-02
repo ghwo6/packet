@@ -2,6 +2,7 @@
 # 실습 A + B를 연속 실행하고 결과 비교 리포트(out/report.md) 생성
 # 사용법: bash run-all.sh [URL]   (기본: https://ghwo6.github.io/B01-01/)
 cd "$(dirname "$0")"
+source ./env-check.sh
 URL="${1:-https://ghwo6.github.io/B01-01/}"
 QUIET='^#|^ ?=>|Container|Network|Built|Building|build|^$'
 mkdir -p out   # out/은 .gitignore 대상이라 새로 clone하면 없음. tee보다 먼저 만들어야 함

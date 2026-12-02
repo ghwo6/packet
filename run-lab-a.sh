@@ -1,6 +1,7 @@
 #!/bin/bash
 # 실습 A 실행: mitmproxy
 cd "$(dirname "$0")"
+source ./env-check.sh
 [ -n "$1" ] && export TARGET_URL="$1"
 rm -rf out/lab-a && mkdir -p out/lab-a out/certs
 docker compose --profile a up -d --build mitm-gw
