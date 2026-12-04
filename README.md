@@ -67,7 +67,7 @@ bash run-lab-b.sh [URL]                # 실습 B만
 ```bash
 bash live-a.sh          # 화면 http://127.0.0.1:3000 + mitmweb http://127.0.0.1:8081 (실시간)
 bash live-b.sh          # 화면 http://127.0.0.1:3000, 1번은 계속 캡처
-bash snap.sh [도메인]    # 원하는 페이지가 나왔을 때: 결과 정리 (값은 가림, JS 포매팅)
+bash snap.sh [도메인]    # 결과 정리. A는 선택(JS 포매팅만), B는 필수(복호화). 도메인은 화면 출력 필터일 뿐
 bash live-stop.sh       # 종료: 브라우저 프로필과 원문 파일 자동 삭제
 
 # 선택: 응답 본문(HTML, 이미지, JSON, 문서)도 남기기 (기본 꺼짐)

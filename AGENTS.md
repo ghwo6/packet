@@ -19,7 +19,7 @@ docker compose --profile a --profile b down   # 멈췄을 때 정리
 # 대화형 모드 (사람이 127.0.0.1:3000 화면으로 직접 서핑)
 bash live-a.sh            # mitmweb 127.0.0.1:8081
 bash live-b.sh            # 계속 캡처
-bash snap.sh [도메인]     # 지금까지 결과 정리 (마스킹, 포매팅)
+bash snap.sh [도메인]     # 결과 정리. A: 선택(js-pretty/만), B: 필수(복호화). 도메인은 출력 필터 (파일은 전부)
 bash live-stop.sh         # 종료 + 프로필, 원문 파일 자동 삭제
 bash live-a.sh --save-bodies --save-domain=사이트   # (선택) 응답 본문 원본 저장 -> out/live-a/bodies/
 bash live-stop.sh --keep-bodies                     # (선택) bodies/, objects/를 out/kept/로 옮겨 남김

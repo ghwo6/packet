@@ -194,7 +194,7 @@ ID는 수락 기준(9장)과 연결된다.
 | `fmt/format.sh <원본> <출력>` | 이름에 `.js`가 있는 파일만 Prettier로 포매팅. 쿼리 꼬리 제거, 파싱 실패 시 원본 복사 | `js/` 또는 `objects/` | `js-pretty/` |
 
 | `live-a.sh [--save-bodies] [--save-domain=] [--save-types=] [--save-max-mb=]`, `live-b.sh` | 대화형 시작. 옵션 해석(A) → 이전 세션 정리 → 기동 → 화면 준비 대기 → 안내 | - | 콘솔 |
-| `snap.sh [도메인]` | 실행 중인 모드를 감지. B면 `live-analyze` 실행. 공통으로 JS 포매팅 후 요약 출력 | - | `out/live-*/` |
+| `snap.sh [도메인]` | 실행 중인 모드를 감지. B면 `live-analyze` 실행(필수 단계). A는 애드온이 실시간 기록하므로 선택. 공통으로 JS 포매팅 후 요약 출력. 도메인 인자는 출력 필터이며 파일에는 영향 없음 | - | `out/live-*/` |
 | `live-stop.sh [--keep-bodies\|--keep-objects] [--quiet]` | (keep이고 B 실행 중이면 마지막 분석) → `down -v`(컨테이너, 프로필 볼륨) → (keep이면 본문을 `out/kept/`로 이동) → 원문 파일 삭제 | - | 콘솔, `out/kept/` |
 | `live/Dockerfile` | `linuxserver/chromium` + `libnss3-tools` + 시작 스크립트 | - | - |
 | `live/init-ca.sh` | 컨테이너 시작 시(root) `LAB_CA`가 있으면 `/config/.pki/nssdb`에 CA 신뢰 등록 | CA 파일 | - |

@@ -98,7 +98,7 @@ docker compose --profile b run --rm -T --entrypoint tshark keylog-analyze \
 |---|---|
 | `bash live-a.sh` | 대화형 A 시작. 화면 `127.0.0.1:3000`, mitmweb `127.0.0.1:8081` |
 | `bash live-b.sh` | 대화형 B 시작. 화면 `127.0.0.1:3000`. 1번은 계속 캡처 |
-| `bash snap.sh [도메인]` | 지금까지의 결과를 파일로 정리 (값 마스킹, JS 포매팅). 여러 번 실행 가능 |
+| `bash snap.sh [도메인]` | 지금까지의 결과 정리. **A: 선택**(JS 포매팅만), **B: 필수**(복호화). 여러 번 실행 가능. 아래 "snap.sh와 도메인" 참고 |
 | `bash live-stop.sh` | 종료. 컨테이너, 브라우저 프로필, 민감한 원본 자동 삭제 |
 | `bash live-a.sh --save-bodies ...` | (선택) 응답 본문(HTML, 이미지, JSON, 문서)도 `out/live-a/bodies/`에 저장. 아래 4.5 |
 | `bash live-stop.sh --keep-bodies` | (선택) 종료하면서 `bodies/`(A) 또는 `objects/`(B)를 `out/kept/`로 옮겨 남김. `--keep-objects`도 같은 뜻 |
@@ -110,14 +110,29 @@ docker compose --profile b run --rm -T --entrypoint tshark keylog-analyze \
 1. `bash live-a.sh` → 브라우저에서 `http://127.0.0.1:3000`, `http://127.0.0.1:8081` 탭 열기
 2. 3000 탭에서 원하는 페이지까지 이동
 3. 8081(mitmweb) 탭에서 실시간 확인. 검색창에 `~d 도메인`으로 거르고, 요청을 누르면 헤더와 본문이 보임
-4. 필요하면 `bash snap.sh 도메인` → `out/live-a/auth.log`, `js-pretty/`
+   - `out/live-a/requests.log`, `auth.log`, `js/`는 **서핑하는 동안 자동으로 계속 기록**됩니다. 따로 할 일이 없습니다
+4. (선택) 읽기 좋게 정리된 JS가 필요하면 `bash snap.sh` → `out/live-a/js-pretty/` 생성 + 최근 기록 요약 출력
+   - 자동으로 갱신되지 않으므로, 이후 받은 JS까지 보려면 다시 실행
 5. `bash live-stop.sh`
 
 **대화형 B 흐름**
-1. `bash live-b.sh` → `http://127.0.0.1:3000`에서 서핑
-2. 원하는 페이지가 나오면 `bash snap.sh 도메인` → 그 시점까지 복호화
+1. `bash live-b.sh` → `http://127.0.0.1:3000`에서 서핑. 이 동안 1번은 **캡처만** 하고, 결과 파일은 아직 없음
+2. 원하는 페이지가 나오면 `bash snap.sh` (**필수**) → 그 시점까지 복호화해서 `requests.log`, `auth.log`, `js/`, `js-pretty/` 생성
 3. 원문은 `out/live-b/capture.pcap` + `sslkeys.log`를 Wireshark로 (4.2와 같은 방법). `live-stop.sh` 때 삭제됩니다
 4. `bash live-stop.sh`
+
+**snap.sh와 도메인**
+
+`bash snap.sh [도메인]`의 도메인은 **터미널에 보여 줄 것만 거르는 용도**입니다. 넣지 않아도 됩니다.
+
+| | 파일 (`requests.log`, `auth.log`, `js/`, `js-pretty/`) | 터미널 출력 |
+|---|---|---|
+| `bash snap.sh` | 전부 | 모든 사이트 중 최근 요청 15개, 인증 항목 5건 |
+| `bash snap.sh example.com` | 전부 (똑같음) | `example.com`이 들어간 것만 15개, 5건 |
+
+광고, 추적 도메인 요청이 많아 보려는 사이트가 최근 목록에 안 보일 때 도메인을 넣으세요.
+
+> 헷갈리기 쉬운 것: `live-a.sh --save-domain=`의 도메인은 다릅니다. 이쪽은 **응답 본문을 실제로 저장할 범위**를 정합니다 (4.5). `--save-bodies`를 쓰지 않으면(기본) 필요 없습니다.
 
 **snap.sh 출력 예 (가짜 값으로 테스트)**
 ```
